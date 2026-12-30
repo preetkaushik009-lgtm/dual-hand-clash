@@ -1,0 +1,26 @@
+{
+  "id": "./hollow_purple.html",
+  "name": "Dual Hand Clash: Elemental Arena",
+  "short_name": "Dual Hand Clash",
+  "description": "Enter the neon elemental arena in Dual Hand Clash.",
+  "start_url": "./hollow_purple.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#05070e",
+  "theme_color": "#05070e",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

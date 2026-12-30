@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>DUAL HAND CLASH: Elemental Arena</title>
+  <meta name="theme-color" content="#05070e" />
+  <meta name="description" content="Enter the neon elemental arena in Dual Hand Clash." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+
+  <!-- MediaPipe Hands & Camera Utils -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    :root {
+      --cyan: #00f2ff;
+      --cyan-deep: #0077ff;
+      --purple: #b84dff;
+      --crimson: #ff2a5f;
+      --orange: #ff7b00;
+      --gold: #ffd700;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #05070e;
+      font-family: 'Rajdhani', sans-serif;
+      color: #f0f6ff;
+    }
+
+    .font-orbitron {
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    #webcamVideo {
+      display: none;
+    }
+
+    /* Glassmorphic HUD panels */
+    .glass-panel {
+      background: rgba(8, 13, 26, 0.62);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .hp-container {
+      position: relative;
+      height: 22px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      overflow: hidden;
+    }
+
+    .hp-left-clip {
+      clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+    }
+
+    .hp-right-clip {
+      clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .hp-ghost {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(255, 255, 255, 0.85);
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hp-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      transition: width 0.08s linear;
+    }
+
+    .hp-fill-left {
+      left: 0;
+      background: linear-gradient(90deg, #0051ff 0%, #00f2ff 75%, #b8fff9 100%);
+      box-shadow: 0 0 16px rgba(0, 242, 255, 0.7);
+    }
+
+    .hp-fill-right {
+      right: 0;
+      background: linear-gradient(270deg, #990024 0%, #ff2a5f 55%, #ff8c00 100%);
+      box-shadow: 0 0 16px rgba(255, 42, 95, 0.7);
+    }
+
+    .energy-bar {
+      height: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .energy-fill-left {
+      background: linear-gradient(90deg, #6d28d9, #a855f7, #00f2ff);
+      box-shadow: 0 0 10px rgba(168, 85, 247, 0.75);
+    }
+
+    .energy-fill-right {
+      background: linear-gradient(270deg, #b91c1c, #ff7b00, #ffd700);
+      box-shadow: 0 0 10px rgba(255, 215, 0, 0.75);
+    }
+
+    /* Quick action buttons */
+    .hud-btn {
+      background: rgba(12, 18, 34, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #e2e8f0;
+      transition: all 0.18s ease;
+    }
+    .hud-btn:hover {
+      background: rgba(30, 41, 70, 0.92);
+      border-color: rgba(0, 242, 255, 0.75);
+      transform: translateY(-1px);
+      box-shadow: 0 0 14px rgba(0, 242, 255, 0.35);
+    }
+    .hud-btn.active {
+      border-color: #00f2ff;
+      color: #00f2ff;
+      box-shadow: 0 0 12px rgba(0, 242, 255, 0.4);
+    }
+    .hud-btn.active-red {
+      border-color: #ff2a5f;
+      color: #ff6b8b;
+      box-shadow: 0 0 12px rgba(255, 42, 95, 0.4);
+    }
+
+    /* Chromatic aberration critical flash overlay */
+    #aberrationOverlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      opacity: 0;
+      mix-blend-mode: screen;
+      background: radial-gradient(circle at center, transparent 40%, rgba(255, 0, 60, 0.28) 100%);
+      box-shadow: inset 14px 0 38px rgba(0, 242, 255, 0.45), inset -14px 0 38px rgba(255, 42, 95, 0.45);
+      transition: opacity 0.08s ease;
+    }
+
+    /* Legend chip */
+    .power-chip {
+      transition: all 0.12s ease;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(6, 10, 22, 0.65);
+    }
+    .power-chip.active-left {
+      border-color: #00f2ff;
+      background: rgba(0, 242, 255, 0.18);
+      box-shadow: 0 0 12px rgba(0, 242, 255, 0.45);
+      transform: translateY(-2px);
+    }
+    .power-chip.active-right {
+      border-color: #ff7b00;
+      background: rgba(255, 123, 0, 0.2);
+      box-shadow: 0 0 12px rgba(255, 123, 0, 0.45);
+      transform: translateY(-2px);
+    }
+
+    /* Neon glowing button */
+    .btn-neon-cyan {
+      background: linear-gradient(135deg, rgba(0, 119, 255, 0.35), rgba(0, 242, 255, 0.25));
+      border: 1.5px solid #00f2ff;
+      box-shadow: 0 0 24px rgba(0, 242, 255, 0.35), inset 0 0 12px rgba(0, 242, 255, 0.2);
+      transition: all 0.2s ease;
+    }
+    .btn-neon-cyan:hover {
+      background: linear-gradient(135deg, rgba(0, 119, 255, 0.58), rgba(0, 242, 255, 0.42));
+      box-shadow: 0 0 36px rgba(0, 242, 255, 0.65);
+      transform: scale(1.03);
+    }
+
+    .btn-neon-crimson {
+      background: linear-gradient(135deg, rgba(255, 42, 95, 0.35), rgba(255, 123, 0, 0.25));
+      border: 1.5px solid #ff5277;
+      box-shadow: 0 0 24px rgba(255, 42, 95, 0.35), inset 0 0 12px rgba(255, 42, 95, 0.2);
+      transition: all 0.2s ease;
+    }
+    .btn-neon-crimson:hover {
+      background: linear-gradient(135deg, rgba(255, 42, 95, 0.58), rgba(255, 123, 0, 0.42));
+      box-shadow: 0 0 36px rgba(255, 42, 95, 0.65);
+      transform: scale(1.03);
+    }
+
+    /* Animated scanline subtle overlay */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.08) 0px,
+        rgba(0, 0, 0, 0.08) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      opacity: 0.4;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 12px rgba(0, 242, 255, 0.8)); }
+      50% { filter: drop-shadow(0 0 28px rgba(255, 42, 95, 0.9)); }
+    }
+    .animate-vs {
+      animation: pulseGlow 2.2s infinite ease-in-out;
+    }
+
+    @keyframes bannerPop {
+      0% { transform: scale(0.45); opacity: 0; letter-spacing: 0.5em; }
+      40% { transform: scale(1.08); opacity: 1; letter-spacing: 0.14em; }
+      100% { transform: scale(1); opacity: 1; letter-spacing: 0.12em; }
+    }
+    .banner-pop {
+      animation: bannerPop 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .round-pip {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      background: rgba(0, 0, 0, 0.5);
+      transition: all 0.25s ease;
+    }
+    .round-pip.won-left {
+      background: #00f2ff;
+      border-color: #ffffff;
+      box-shadow: 0 0 12px #00f2ff;
+    }
+    .round-pip.won-right {
+      background: #ff2a5f;
+      border-color: #ffd700;
+      box-shadow: 0 0 12px #ff2a5f;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hidden video element for MediaPipe -->
+  <video id="webcamVideo" playsinline autoplay muted></video>
+
+  <!-- Full-viewport High-DPI Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Visual Post-FX Overlays -->
+  <div class="scanlines"></div>
+  <div id="aberrationOverlay"></div>
+
+  <!-- ================= TOP HUD ================= -->
+  <header id="hudTop" class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-col gap-1.5">
+      <!-- Quick Controls Bar (top-right aligned) -->
+      <div class="flex items-center justify-between pointer-events-auto">
+        <div class="flex items-center gap-2">
+          <span id="modeBadge" class="text-[11px] sm:text-xs font-orbitron px-2.5 py-0.5 rounded-full bg-cyan-950/70 border border-cyan-400/50 text-cyan-300 tracking-wider">
+            DEMO MODE
+          </span>
+          <span id="camStatus" class="hidden text-[11px] px-2 py-0.5 rounded-full bg-slate-900/80 border border-white/15 text-slate-300">
+            Cam Ready
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+          <button id="btnToggleAI" class="hud-btn active-red text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Toggle AI Opponent for Right Hand">
+            🤖 AI: ON
+          </button>
+          <button id="btnToggleCamFeed" class="hud-btn text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Show/Hide Mirrored Webcam Feed">
+            📷 Feed
+          </button>
+          <button id="btnSwitchMode" class="hud-btn text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Switch Webcam / Demo Mode">
+            🖐 Switch Cam
+          </button>
+          <button id="btnMute" class="hud-btn text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Mute/Unmute Audio">
+            🔊 Audio
+          </button>
+          <button id="btnPause" class="hud-btn text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Pause Match">
+            ⏸ Pause
+          </button>
+          <button id="btnRestart" class="hud-btn text-[11px] sm:text-xs font-semibold px-2.5 py-1 rounded-lg cursor-pointer" title="Restart Match">
+            ↻ Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Dual Fighter Health & Energy Bars -->
+      <div class="grid grid-cols-[1fr_auto_1fr] items-start gap-2 sm:gap-4 mt-0.5">
+        <!-- LEFT HAND: CYAN VANGUARD -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="font-orbitron font-black text-xs sm:text-sm md:text-base tracking-wider text-cyan-300 drop-shadow-[0_0_8px_rgba(0,242,255,0.8)]">
+                CYAN VANGUARD
+              </span>
+              <div class="flex items-center gap-1" id="leftPips">
+                <span class="round-pip" data-pip="0"></span>
+                <span class="round-pip" data-pip="1"></span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="leftCombo" class="hidden font-orbitron text-[11px] sm:text-xs font-bold text-purple-300 px-1.5 py-0.5 rounded bg-purple-950/70 border border-purple-400/50">
+                0 HIT
+              </span>
+              <span id="leftHpText" class="font-orbitron text-xs sm:text-sm font-bold text-cyan-100">1000</span>
+            </div>
+          </div>
+
+          <div class="hp-container hp-left-clip rounded-l-md">
+            <div id="leftHpGhost" class="hp-ghost left-0" style="width: 100%;"></div>
+            <div id="leftHpFill" class="hp-fill hp-fill-left" style="width: 100%;"></div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="energy-bar rounded-full flex-1">
+              <div id="leftEnergyFill" class="h-full energy-fill-left" style="width: 60%;"></div>
+            </div>
+            <span id="leftEnergyText" class="text-[11px] font-orbitron text-purple-300 w-9 text-right">60</span>
+            <span id="leftShieldBadge" class="hidden text-[10px] font-orbitron px-1.5 py-0.2 rounded bg-cyan-500/25 border border-cyan-300 text-cyan-200">
+              SHIELD
+            </span>
+          </div>
+        </div>
+
+        <!-- CENTER VS & TIMER -->
+        <div class="flex flex-col items-center justify-center px-1 sm:px-2 -mt-1">
+          <div class="glass-panel rounded-xl px-2.5 sm:px-3.5 py-1 flex flex-col items-center border-white/25">
+            <span id="matchTimer" class="font-orbitron font-black text-base sm:text-xl leading-none text-white tracking-widest">99</span>
+            <span class="font-orbitron font-black text-[10px] sm:text-xs tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-white to-rose-500 animate-vs">
+              VS
+            </span>
+            <span id="roundLabel" class="text-[9px] sm:text-[10px] font-semibold tracking-widest text-slate-300 uppercase">RD 1</span>
+          </div>
+        </div>
+
+        <!-- RIGHT HAND: CRIMSON TITAN -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between flex-row-reverse">
+            <div class="flex items-center gap-2 flex-row-reverse">
+              <span class="font-orbitron font-black text-xs sm:text-sm md:text-base tracking-wider text-rose-400 drop-shadow-[0_0_8px_rgba(255,42,95,0.85)]">
+                CRIMSON TITAN
+              </span>
+              <div class="flex items-center gap-1" id="rightPips">
+                <span class="round-pip" data-pip="0"></span>
+                <span class="round-pip" data-pip="1"></span>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-row-reverse">
+              <span id="rightCombo" class="hidden font-orbitron text-[11px] sm:text-xs font-bold text-amber-300 px-1.5 py-0.5 rounded bg-amber-950/70 border border-amber-400/50">
+                0 HIT
+              </span>
+              <span id="rightHpText" class="font-orbitron text-xs sm:text-sm font-bold text-rose-100">1000</span>
+            </div>
+          </div>
+
+          <div class="hp-container hp-right-clip rounded-r-md">
+            <div id="rightHpGhost" class="hp-ghost right-0" style="width: 100%;"></div>
+            <div id="rightHpFill" class="hp-fill hp-fill-right" style="width: 100%;"></div>
+          </div>
+
+          <div class="flex items-center gap-2 flex-row-reverse">
+            <div class="energy-bar rounded-full flex-1 flex justify-end">
+              <div id="rightEnergyFill" class="h-full energy-fill-right" style="width: 60%;"></div>
+            </div>
+            <span id="rightEnergyText" class="text-[11px] font-orbitron text-amber-300 w-9 text-left">60</span>
+            <span id="rightShieldBadge" class="hidden text-[10px] font-orbitron px-1.5 py-0.2 rounded bg-orange-500/25 border border-orange-300 text-orange-200">
+              AEGIS
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ================= BOTTOM POWER LEGEND ================= -->
+  <footer id="hudBottom" class="fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2">
+      <!-- Left Hand Legend -->
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 flex-wrap">
+        <span class="text-[10px] font-orbitron text-cyan-400 mr-1 hidden md:inline">L-HAND (WASD)</span>
+        <div id="lChipShield" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✋</span><span class="font-bold text-cyan-200">1</span><span class="hidden sm:inline text-slate-300">Shield</span>
+        </div>
+        <div id="lChipBolt" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>☝️</span><span class="font-bold text-cyan-200">2</span><span class="hidden sm:inline text-slate-300">Plasma</span>
+        </div>
+        <div id="lChipBeam" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✌️</span><span class="font-bold text-cyan-200">3</span><span class="hidden sm:inline text-slate-300">Lightning</span>
+        </div>
+        <div id="lChipPulse" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✊</span><span class="font-bold text-cyan-200">4</span><span class="hidden sm:inline text-slate-300">Void</span>
+        </div>
+        <div id="lChipUlt" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>🤏</span><span class="font-bold text-purple-300">5</span><span class="hidden sm:inline text-purple-200">Purple</span>
+        </div>
+      </div>
+
+      <!-- Right Hand Legend -->
+      <div class="glass-panel rounded-xl px-2.5 py-1.5 flex items-center gap-1.5 flex-wrap justify-end">
+        <div id="rChipShield" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✋</span><span class="font-bold text-orange-300">J</span><span class="hidden sm:inline text-slate-300">Aegis</span>
+        </div>
+        <div id="rChipBolt" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>☝️</span><span class="font-bold text-orange-300">K</span><span class="hidden sm:inline text-slate-300">Fireball</span>
+        </div>
+        <div id="rChipBeam" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✌️</span><span class="font-bold text-orange-300">L</span><span class="hidden sm:inline text-slate-300">Inferno</span>
+        </div>
+        <div id="rChipPulse" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>✊</span><span class="font-bold text-orange-300">U</span><span class="hidden sm:inline text-slate-300">Meteor</span>
+        </div>
+        <div id="rChipUlt" class="power-chip rounded-lg px-2 py-1 text-[10px] sm:text-[11px] flex items-center gap-1">
+          <span>🤏</span><span class="font-bold text-amber-300">I</span><span class="hidden sm:inline text-amber-200">Solar</span>
+        </div>
+        <span class="text-[10px] font-orbitron text-rose-400 ml-1 hidden md:inline">R-HAND (ARROWS)</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ================= CENTER ANNOUNCEMENT BANNER ================= -->
+  <div id="centerBanner" class="fixed inset-0 z-25 pointer-events-none flex items-center justify-center hidden">
+    <div id="centerBannerText" class="font-orbitron font-black text-4xl sm:text-6xl md:text-7xl text-center px-6 py-3 tracking-widest uppercase drop-shadow-[0_0_28px_rgba(0,242,255,0.85)]">
+      ROUND 1
+    </div>
+  </div>
+
+  <!-- ================= START OVERLAY ================= -->
+  <div id="startOverlay" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/78 backdrop-blur-md">
+    <div class="glass-panel max-w-2xl w-full rounded-3xl p-6 sm:p-8 border border-white/20 text-center flex flex-col items-center gap-5 relative overflow-hidden">
+      <!-- Decorative glows -->
+      <div class="absolute -top-24 -left-24 w-64 h-64 bg-cyan-500/20 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-24 -right-24 w-64 h-64 bg-rose-600/20 rounded-full blur-3xl pointer-events-none"></div>
+
+      <div class="relative z-10 flex flex-col items-center gap-2">
+        <span class="text-xs font-orbitron tracking-[0.35em] text-cyan-300/90 uppercase">Elemental Arena</span>
+        <h1 class="font-orbitron font-black text-3xl sm:text-5xl tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-rose-400 drop-shadow-[0_0_20px_rgba(0,242,255,0.45)]">
+          DUAL HAND CLASH
+        </h1>
+        <p class="text-slate-300 text-sm sm:text-base max-w-lg mt-1 leading-relaxed">
+          Pit your <span class="text-cyan-300 font-bold">Left Hand (Cyan Vanguard)</span> against your <span class="text-rose-400 font-bold">Right Hand (Crimson Titan)</span> in real time using MediaPipe webcam tracking or seamless keyboard/mouse combat!
+        </p>
+      </div>
+
+      <!-- Mini Gesture Guide -->
+      <div class="relative z-10 w-full grid grid-cols-2 gap-3 text-left text-xs sm:text-sm bg-black/40 rounded-2xl p-3.5 border border-white/10">
+        <div>
+          <div class="font-orbitron text-cyan-300 font-bold mb-1.5 text-xs">LEFT HAND GESTURES</div>
+          <ul class="space-y-1 text-slate-200">
+            <li>✋ Open Palm — <span class="text-cyan-300">Energy Shield</span></li>
+            <li>☝️ Index Point — <span class="text-cyan-300">Plasma Bolt</span></li>
+            <li>✌️ Peace Sign — <span class="text-cyan-300">Lightning Chain</span></li>
+            <li>✊ Fist — <span class="text-cyan-300">Void Pulse</span></li>
+            <li>🤏 Pinch (Hold/Rel) — <span class="text-purple-300 font-bold">Hollow Purple</span></li>
+          </ul>
+        </div>
+        <div>
+          <div class="font-orbitron text-rose-400 font-bold mb-1.5 text-xs">RIGHT HAND GESTURES</div>
+          <ul class="space-y-1 text-slate-200">
+            <li>✋ Open Palm — <span class="text-orange-300">Magma Aegis</span></li>
+            <li>☝️ Index Point — <span class="text-orange-300">Fireball Barrage</span></li>
+            <li>✌️ Peace Sign — <span class="text-orange-300">Inferno Beam</span></li>
+            <li>✊ Fist — <span class="text-orange-300">Meteor Slam</span></li>
+            <li>🤏 Pinch (Hold/Rel) — <span class="text-amber-300 font-bold">Solar Flare</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="relative z-10 flex flex-col sm:flex-row gap-3 w-full justify-center mt-1">
+        <button id="btnStartWebcam" class="btn-neon-cyan font-orbitron font-bold text-sm sm:text-base px-6 py-3.5 rounded-xl text-white cursor-pointer flex items-center justify-center gap-2">
+          <span>📷</span> START WITH WEBCAM
+        </button>
+        <button id="btnStartDemo" class="btn-neon-crimson font-orbitron font-bold text-sm sm:text-base px-6 py-3.5 rounded-xl text-white cursor-pointer flex items-center justify-center gap-2">
+          <span>⚔️</span> PLAY DEMO (NO CAMERA)
+        </button>
+      </div>
+
+      <p class="relative z-10 text-[11px] sm:text-xs text-slate-400">
+        Demo Controls: Left Hand <kbd class="px-1.5 py-0.5 bg-white/10 rounded">WASD</kbd> + <kbd class="px-1.5 py-0.5 bg-white/10 rounded">1-5</kbd> (or drag mouse) • Right Hand <kbd class="px-1.5 py-0.5 bg-white/10 rounded">Arrows</kbd> + <kbd class="px-1.5 py-0.5 bg-white/10 rounded">J/K/L/U/I</kbd> or AI
+      </p>
+    </div>
+  </div>
+
+  <!-- ================= VICTORY / REMATCH OVERLAY ================= -->
+  <div id="victoryOverlay" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md">
+    <div class="glass-panel max-w-md w-full rounded-3xl p-7 border border-white/25 text-center flex flex-col items-center gap-4">
+      <div class="text-xs font-orbitron tracking-[0.3em] text-slate-300 uppercase">Match Complete</div>
+      <h2 id="winnerTitle" class="font-orbitron font-black text-3xl sm:text-4xl tracking-wider text-cyan-300">
+        CYAN VANGUARD WINS
+      </h2>
+      <p id="winnerSubtitle" class="text-slate-300 text-sm">Final Score: 2 - 0</p>
+      <button id="btnRematch" class="btn-neon-cyan font-orbitron font-bold px-8 py-3 rounded-xl text-white cursor-pointer mt-2">
+        ↻ REMATCH
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * PROCEDURAL WEB AUDIO ENGINE (No external files needed)
+     *************************************************************************/
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.lastBeamSound = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freqStart, freqEnd, duration, type = 'sine', vol = 0.12) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      }
+
+      playNoise(duration, vol = 0.15, filterFreq = 1200) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const now = this.ctx.currentTime;
+          const bufferSize = this.ctx.sampleRate * duration;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, now);
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+        } catch (e) {}
+      }
+
+      plasmaBolt() {
+        this.playTone(980, 260, 0.11, 'sawtooth', 0.06);
+      }
+      fireball() {
+        this.playTone(320, 90, 0.16, 'triangle', 0.09);
+        this.playNoise(0.12, 0.06, 650);
+      }
+      beamTick(side) {
+        const now = performance.now();
+        if (now - this.lastBeamSound < 110) return;
+        this.lastBeamSound = now;
+        if (side === 'left') {
+          this.playTone(1300 + Math.random() * 350, 400, 0.08, 'sawtooth', 0.04);
+        } else {
+          this.playTone(190 + Math.random() * 60, 110, 0.1, 'square', 0.045);
+        }
+      }
+      shieldClang() {
+        this.playTone(620, 1480, 0.12, 'triangle', 0.09);
+      }
+      pulse() {
+        this.playTone(180, 42, 0.35, 'sine', 0.22);
+        this.playNoise(0.28, 0.15, 420);
+      }
+      chargeTick(ratio) {
+        this.playTone(180 + ratio * 650, 220 + ratio * 700, 0.09, 'sine', 0.035);
+      }
+      ultimateLaunch() {
+        this.playTone(540, 55, 0.55, 'sawtooth', 0.18);
+        this.playNoise(0.45, 0.18, 900);
+      }
+      hit(heavy = false) {
+        if (heavy) {
+          this.playTone(140, 32, 0.28, 'sawtooth', 0.2);
+          this.playNoise(0.2, 0.16, 550);
+        } else {
+          this.playTone(280, 80, 0.09, 'triangle', 0.08);
+        }
+      }
+      clash() {
+        this.playTone(900, 140, 0.25, 'square', 0.14);
+        this.playNoise(0.26, 0.18, 1800);
+      }
+      ko() {
+        this.playTone(130, 28, 0.9, 'sawtooth', 0.26);
+        this.playNoise(0.75, 0.22, 320);
+      }
+    }
+
+    const sfx = new SoundEngine();
+
+    /*************************************************************************
+     * GLOBAL GAME STATE & CONFIG
+     *************************************************************************/
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const videoEl = document.getElementById('webcamVideo');
+
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(W * dpr);
+      canvas.height = Math.floor(H * dpr);
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Hand Skeleton Connections (MediaPipe 21 landmarks)
+    const HAND_CONNECTIONS = [
+      [0,1],[1,2],[2,3],[3,4],
+      [0,5],[5,6],[6,7],[7,8],
+      [5,9],[9,10],[10,11],[11,12],
+      [9,13],[13,14],[14,15],[15,16],
+      [13,17],[17,18],[18,19],[19,20],[0,17]
+    ];
+
+    const GameState = {
+      running: false,
+      paused: false,
+      mode: 'demo', // 'demo' or 'webcam'
+      showCamFeed: false,
+      aiEnabled: true,
+      round: 1,
+      maxWins: 2,
+      timer: 99,
+      roundOver: false,
+      roundOverTimer: 0,
+      matchOver: false,
+      slowMo: 1.0,
+      hitStop: 0,
+      shake: 0,
+      aberration: 0,
+      time: 0,
+      clashPoint: null,
+      clashTimer: 0
+    };
+
+    // Keyboard & Mouse Tracking
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    let pointerActive = false;
+    let pointerX = 0;
+    let pointerY = 0;
+    canvas.addEventListener('pointerdown', (e) => {
+      if (GameState.mode === 'demo' && GameState.running) {
+        pointerActive = true;
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        sfx.init();
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (pointerActive) {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      pointerActive = false;
+    });
+
+    /*************************************************************************
+     * FIGHTER HAND CLASS
+     *************************************************************************/
+    function createFighter(side) {
+      const isLeft = side === 'left';
+      return {
+        side,
+        name: isLeft ? 'CYAN VANGUARD' : 'CRIMSON TITAN',
+        x: isLeft ? W * 0.22 : W * 0.78,
+        y: H * 0.52,
+        targetX: isLeft ? W * 0.22 : W * 0.78,
+        targetY: H * 0.52,
+        radius: 42,
+        hp: 1000,
+        maxHp: 1000,
+        displayHp: 1000,
+        energy: 65,
+        maxEnergy: 100,
+        wins: 0,
+        combo: 0,
+        comboTimer: 0,
+        gesture: 'idle', // 'idle', 'shield', 'bolt', 'beam', 'pulse', 'ultimate'
+        shieldActive: false,
+        beamActive: false,
+        ultimateCharge: 0,
+        boltCooldown: 0,
+        pulseCooldown: 0,
+        stunTimer: 0,
+        burnTimer: 0,
+        landmarks: null,
+        hasLiveTracking: false,
+        colors: isLeft
+          ? { primary: '#00f2ff', secondary: '#0077ff', accent: '#b84dff', glow: 'rgba(0,242,255,0.85)' }
+          : { primary: '#ff2a5f', secondary: '#ff7b00', accent: '#ffd700', glow: 'rgba(255,42,95,0.85)' },
+        aiStateTimer: 0,
+        aiDecision: 'bolt',
+        aiMoveY: H * 0.5
+      };
+    }
+
+    const leftHand = createFighter('left');
+    const rightHand = createFighter('right');
+
+    // Entity Arrays
+    const projectiles = [];
+    const particles = [];
+    const shockwaves = [];
+    const floatTexts = [];
+    const embers = [];
+
+    // Populate ambient arena embers
+    for (let i = 0; i < 65; i++) {
+      embers.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -18 - Math.random() * 45,
+        size: 1 + Math.random() * 2.5,
+        color: Math.random() > 0.5 ? '#00f2ff' : '#ff7b00',
+        alpha: 0.25 + Math.random() * 0.55
+      });
+    }
+
+    /*************************************************************************
+     * UI HELPERS & BANNERS
+     *************************************************************************/
+    const el = (id) => document.getElementById(id);
+
+    function showBanner(text, colorClass = 'text-white', duration = 1100) {
+      const wrap = el('centerBanner');
+      const txt = el('centerBannerText');
+      txt.textContent = text;
+      txt.className = `font-orbitron font-black text-4xl sm:text-6xl md:text-7xl text-center px-6 py-3 tracking-widest uppercase banner-pop ${colorClass}`;
+      wrap.classList.remove('hidden');
+      clearTimeout(wrap._hideTimer);
+      wrap._hideTimer = setTimeout(() => {
+        wrap.classList.add('hidden');
+      }, duration);
+    }
+
+    function updateHUD() {
+      // Left HP & Energy
+      const lPct = Math.max(0, (leftHand.hp / leftHand.maxHp) * 100);
+      const lGhost = Math.max(0, (leftHand.displayHp / leftHand.maxHp) * 100);
+      el('leftHpFill').style.width = `${lPct}%`;
+      el('leftHpGhost').style.width = `${lGhost}%`;
+      el('leftHpText').textContent = Math.ceil(leftHand.hp);
+      el('leftEnergyFill').style.width = `${Math.max(0, leftHand.energy)}%`;
+      el('leftEnergyText').textContent = Math.floor(leftHand.energy);
+
+      // Right HP & Energy
+      const rPct = Math.max(0, (rightHand.hp / rightHand.maxHp) * 100);
+      const rGhost = Math.max(0, (rightHand.displayHp / rightHand.maxHp) * 100);
+      el('rightHpFill').style.width = `${rPct}%`;
+      el('rightHpGhost').style.width = `${rGhost}%`;
+      el('rightHpText').textContent = Math.ceil(rightHand.hp);
+      el('rightEnergyFill').style.width = `${Math.max(0, rightHand.energy)}%`;
+      el('rightEnergyText').textContent = Math.floor(rightHand.energy);
+
+      // Shield badges
+      el('leftShieldBadge').classList.toggle('hidden', !leftHand.shieldActive);
+      el('rightShieldBadge').classList.toggle('hidden', !rightHand.shieldActive);
+
+      // Combos
+      const lc = el('leftCombo');
+      if (leftHand.combo >= 2) {
+        lc.classList.remove('hidden');
+        lc.textContent = `${leftHand.combo} HIT`;
+      } else lc.classList.add('hidden');
+
+      const rc = el('rightCombo');
+      if (rightHand.combo >= 2) {
+        rc.classList.remove('hidden');
+        rc.textContent = `${rightHand.combo} HIT`;
+      } else rc.classList.add('hidden');
+
+      // Timer & Round
+      el('matchTimer').textContent = String(Math.ceil(GameState.timer)).padStart(2, '0');
+      el('roundLabel').textContent = `RD ${GameState.round}`;
+
+      // Round Pips
+      document.querySelectorAll('#leftPips .round-pip').forEach((p, i) => {
+        p.classList.toggle('won-left', i < leftHand.wins);
+      });
+      document.querySelectorAll('#rightPips .round-pip').forEach((p, i) => {
+        p.classList.toggle('won-right', i < rightHand.wins);
+      });
+
+      // Active power legend highlights
+      const lMap = { shield: 'lChipShield', bolt: 'lChipBolt', beam: 'lChipBeam', pulse: 'lChipPulse', ultimate: 'lChipUlt' };
+      Object.entries(lMap).forEach(([k, id]) => {
+        el(id).classList.toggle('active-left', leftHand.gesture === k);
+      });
+      const rMap = { shield: 'rChipShield', bolt: 'rChipBolt', beam: 'rChipBeam', pulse: 'rChipPulse', ultimate: 'rChipUlt' };
+      Object.entries(rMap).forEach(([k, id]) => {
+        el(id).classList.toggle('active-right', rightHand.gesture === k);
+      });
+
+      // Chromatic aberration overlay
+      el('aberrationOverlay').style.opacity = Math.min(1, GameState.aberration).toFixed(2);
+    }
+
+    /*************************************************************************
+     * PARTICLE / FX SPAWNERS
+     *************************************************************************/
+    function spawnParticles(x, y, color, count = 12, speed = 220, size = 3.5, life = 0.45) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = speed * (0.3 + Math.random() * 0.9);
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          color,
+          size: size * (0.5 + Math.random() * 0.9),
+          life: life * (0.6 + Math.random() * 0.6),
+          maxLife: life
+        });
+      }
+    }
+
+    function spawnShockwave(x, y, color, maxRadius = 150, lineWidth = 6, duration = 0.38) {
+      shockwaves.push({
+        x, y, color, radius: 14, maxRadius, lineWidth, life: duration, maxLife: duration
+      });
+    }
+
+    function spawnFloatText(x, y, text, color = '#ffffff', size = 20) {
+      floatTexts.push({
+        x: x + (Math.random() - 0.5) * 30,
+        y: y - 20,
+        vy: -75 - Math.random() * 35,
+        text,
+        color,
+        size,
+        life: 0.78,
+        maxLife: 0.78
+      });
+    }
+
+    /*************************************************************************
+     * COMBAT & DAMAGE MECHANICS
+     *************************************************************************/
+    function applyDamage(attacker, defender, rawDamage, isHeavy = false, burn = false) {
+      if (GameState.roundOver || GameState.matchOver) return;
+
+      let dmg = rawDamage;
+      if (defender.shieldActive) {
+        dmg *= 0.2; // 80% blocked!
+        sfx.shieldClang();
+        spawnParticles(defender.x, defender.y, defender.colors.primary, 10, 260, 3, 0.3);
+        spawnFloatText(defender.x, defender.y - 24, `BLOCKED -${Math.round(dmg)}`, defender.colors.primary, 15);
+        // Right hand Magma Aegis burns close attackers
+        if (defender.side === 'right' && Math.hypot(attacker.x - defender.x, attacker.y - defender.y) < 180) {
+          attacker.burnTimer = 2.0;
+        }
+      } else {
+        spawnFloatText(
+          defender.x,
+          defender.y - 26,
+          `-${Math.round(dmg)}`,
+          isHeavy ? '#ffd700' : '#ffffff',
+          isHeavy ? 28 : 19
+        );
+        sfx.hit(isHeavy);
+        if (isHeavy) {
+          GameState.hitStop = 0.065;
+          GameState.shake = Math.max(GameState.shake, 16);
+          GameState.aberration = Math.max(GameState.aberration, 0.85);
+          defender.stunTimer = Math.max(defender.stunTimer, 0.4);
+        } else {
+          GameState.shake = Math.max(GameState.shake, 4);
+        }
+      }
+
+      if (burn && !defender.shieldActive) {
+        defender.burnTimer = 2.2;
+      }
+
+      defender.hp = Math.max(0, defender.hp - dmg);
+      attacker.combo += 1;
+      attacker.comboTimer = 2.2;
+      attacker.energy = Math.min(attacker.maxEnergy, attacker.energy + (isHeavy ? 8 : 2.2));
+
+      if (defender.hp <= 0) {
+        handleKO(attacker, defender);
+      }
+    }
+
+    function handleKO(winner, loser) {
+      if (GameState.roundOver) return;
+      GameState.roundOver = true;
+      GameState.roundOverTimer = 2.4;
+      GameState.slowMo = 0.28;
+      GameState.shake = 28;
+      GameState.aberration = 1.0;
+      winner.wins += 1;
+      sfx.ko();
+
+      spawnShockwave(loser.x, loser.y, winner.colors.primary, 360, 14, 0.9);
+      spawnShockwave(loser.x, loser.y, '#ffffff', 240, 8, 0.6);
+      spawnParticles(loser.x, loser.y, winner.colors.primary, 75, 520, 6, 1.1);
+      spawnParticles(loser.x, loser.y, loser.colors.secondary, 55, 420, 5, 0.9);
+
+      showBanner('K.O.!', winner.side === 'left' ? 'text-cyan-300' : 'text-rose-400', 1800);
+    }
+
+    function resetRound(fullMatchReset = false) {
+      projectiles.length = 0;
+      shockwaves.length = 0;
+      particles.length = 0;
+      floatTexts.length = 0;
+
+      if (fullMatchReset) {
+        leftHand.wins = 0;
+        rightHand.wins = 0;
+        GameState.round = 1;
+        GameState.matchOver = false;
+        el('victoryOverlay').classList.add('hidden');
+        el('victoryOverlay').classList.remove('flex');
+      }
+
+      [leftHand, rightHand].forEach((f) => {
+        const isLeft = f.side === 'left';
+        f.hp = f.maxHp;
+        f.displayHp = f.maxHp;
+        f.energy = 65;
+        f.combo = 0;
+        f.comboTimer = 0;
+        f.gesture = 'idle';
+        f.shieldActive = false;
+        f.beamActive = false;
+        f.ultimateCharge = 0;
+        f.stunTimer = 0;
+        f.burnTimer = 0;
+        f.x = isLeft ? W * 0.22 : W * 0.78;
+        f.y = H * 0.52;
+        f.targetX = f.x;
+        f.targetY = f.y;
+      });
+
+      GameState.timer = 99;
+      GameState.roundOver = false;
+      GameState.slowMo = 1.0;
+      GameState.hitStop = 0;
+      GameState.aberration = 0;
+      GameState.clashPoint = null;
+      GameState.clashTimer = 0;
+
+      showBanner(`ROUND ${GameState.round}`, 'text-white', 1100);
+    }
+
+    /*************************************************************************
+     * POWERS & PROJECTILE LAUNCHERS
+     *************************************************************************/
+    function fireBolt(f) {
+      if (f.boltCooldown > 0 || f.energy < 4) return;
+      const isLeft = f.side === 'left';
+      f.boltCooldown = 0.14;
+      f.energy -= 4;
+
+      const dir = isLeft ? 1 : -1;
+      const target = isLeft ? rightHand : leftHand;
+      const angle = Math.atan2(target.y - f.y, target.x - f.x);
+      // Slight homing spread towards opponent
+      const speed = isLeft ? 820 : 720;
+      const spread = (Math.random() - 0.5) * 0.12;
+      const vx = Math.cos(angle + spread) * speed * (dir * Math.cos(angle) > 0 ? 1 : 0) + dir * 220;
+      const vy = Math.sin(angle + spread) * speed;
+
+      projectiles.push({
+        type: isLeft ? 'plasma' : 'fireball',
+        side: f.side,
+        x: f.x + dir * 44,
+        y: f.y + (Math.random() - 0.5) * 14,
+        vx: isLeft ? Math.max(480, vx) : Math.min(-480, vx),
+        vy: vy * 0.65,
+        radius: isLeft ? 10 : 14,
+        damage: isLeft ? 28 : 34,
+        color: f.colors.primary,
+        secondary: f.colors.secondary,
+        trail: [],
+        life: 2.2
+      });
+
+      if (isLeft) sfx.plasmaBolt();
+      else sfx.fireball();
+      spawnParticles(f.x + dir * 42, f.y, f.colors.primary, 5, 160, 2.5, 0.2);
+    }
+
+    function triggerPulse(f) {
+      if (f.pulseCooldown > 0 || f.energy < 18) return;
+      f.pulseCooldown = 0.85;
+      f.energy -= 18;
+      const isLeft = f.side === 'left';
+      const foe = isLeft ? rightHand : leftHand;
+
+      sfx.pulse();
+      GameState.shake = Math.max(GameState.shake, 14);
+      spawnShockwave(f.x, f.y, f.colors.primary, 260, 10, 0.42);
+      spawnShockwave(f.x, f.y, f.colors.secondary, 180, 6, 0.32);
+      spawnParticles(f.x, f.y, f.colors.primary, 28, 380, 4.5, 0.5);
+
+      const dist = Math.hypot(foe.x - f.x, foe.y - f.y);
+      if (dist < 300) {
+        applyDamage(f, foe, isLeft ? 75 : 85, true, !isLeft);
+      }
+
+      // Destroy nearby enemy small projectiles
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        if (p.side !== f.side && p.type !== 'ultimate') {
+          if (Math.hypot(p.x - f.x, p.y - f.y) < 260) {
+            spawnParticles(p.x, p.y, p.color, 8, 220, 3, 0.3);
+            projectiles.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    function launchUltimate(f) {
+      const charge = Math.max(0.45, Math.min(1.0, f.ultimateCharge));
+      f.ultimateCharge = 0;
+      if (f.energy < 22) return;
+      f.energy = Math.max(0, f.energy - 35);
+
+      const isLeft = f.side === 'left';
+      const dir = isLeft ? 1 : -1;
+      const foe = isLeft ? rightHand : leftHand;
+      const angle = Math.atan2(foe.y - f.y, foe.x - f.x);
+      const speed = 500 + charge * 180;
+
+      projectiles.push({
+        type: 'ultimate',
+        side: f.side,
+        x: f.x + dir * 56,
+        y: f.y,
+        vx: dir * Math.max(380, Math.abs(Math.cos(angle) * speed)),
+        vy: Math.sin(angle) * speed * 0.45,
+        radius: 28 + charge * 36,
+        damage: (isLeft ? 150 : 165) * (0.7 + charge * 0.65),
+        color: isLeft ? '#b84dff' : '#ffd700',
+        secondary: isLeft ? '#00f2ff' : '#ff2a5f',
+        trail: [],
+        life: 3.5,
+        charge
+      });
+
+      sfx.ultimateLaunch();
+      GameState.shake = Math.max(GameState.shake, 18);
+      spawnShockwave(f.x + dir * 45, f.y, isLeft ? '#b84dff' : '#ff7b00', 170, 8, 0.4);
+      spawnFloatText(f.x, f.y - 55, isLeft ? 'HOLLOW PURPLE!' : 'SOLAR FLARE!', isLeft ? '#d8b4fe' : '#fde047', 22);
+    }
+
+    /*************************************************************************
+     * MEDIAPIPE HAND GESTURE CLASSIFIER
+     *************************************************************************/
+    function isFingerExtended(lm, tipIdx, pipIdx) {
+      const wrist = lm[0];
+      const tipDist = Math.hypot(lm[tipIdx].x - wrist.x, lm[tipIdx].y - wrist.y);
+      const pipDist = Math.hypot(lm[pipIdx].x - wrist.x, lm[pipIdx].y - wrist.y);
+      return tipDist > pipDist * 1.12;
+    }
+
+    function classifyGesture(lm) {
+      const indexUp = isFingerExtended(lm, 8, 6);
+      const middleUp = isFingerExtended(lm, 12, 10);
+      const ringUp = isFingerExtended(lm, 16, 14);
+      const pinkyUp = isFingerExtended(lm, 20, 18);
+
+      const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
+      if (pinchDist < 0.065) {
+        return 'ultimate';
+      }
+      if (!indexUp && !middleUp && !ringUp && !pinkyUp) {
+        return 'pulse';
+      }
+      if (indexUp && !middleUp && !ringUp && !pinkyUp) {
+        return 'bolt';
+      }
+      if (indexUp && middleUp && !ringUp && !pinkyUp) {
+        return 'beam';
+      }
+      if (indexUp && middleUp && ringUp && pinkyUp) {
+        return 'shield';
+      }
+      return 'idle';
+    }
+
+    let mpHands = null;
+    let mpCamera = null;
+
+    async function initWebcamTracking() {
+      const statusEl = el('camStatus');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = 'Initializing Cam...';
+
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Webcam not supported');
+        }
+        if (typeof Hands === 'undefined') {
+          throw new Error('MediaPipe script blocked');
+        }
+
+        if (!mpHands) {
+          mpHands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+          });
+          mpHands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.62,
+            minTrackingConfidence: 0.55
+          });
+          mpHands.onResults(onMediaPipeResults);
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }
+        });
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        if (mpCamera) mpCamera.stop();
+        mpCamera = new Camera(videoEl, {
+          onFrame: async () => {
+            if (GameState.mode === 'webcam' && videoEl.readyState >= 2) {
+              await mpHands.send({ image: videoEl });
+            }
+          },
+          width: 640,
+          height: 480
+        });
+        await mpCamera.start();
+
+        GameState.mode = 'webcam';
+        GameState.showCamFeed = true;
+        el('modeBadge').textContent = 'WEBCAM LIVE';
+        el('btnToggleCamFeed').classList.add('active');
+        statusEl.textContent = 'Tracking Active';
+        statusEl.classList.add('text-emerald-300');
+      } catch (err) {
+        console.warn('Webcam fallback:', err);
+        statusEl.textContent = 'No Cam → Demo';
+        GameState.mode = 'demo';
+        GameState.showCamFeed = false;
+        el('modeBadge').textContent = 'DEMO MODE';
+      }
+    }
+
+    function onMediaPipeResults(results) {
+      leftHand.hasLiveTracking = false;
+      rightHand.hasLiveTracking = false;
+
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        leftHand.landmarks = null;
+        if (!GameState.aiEnabled) rightHand.landmarks = null;
+        return;
+      }
+
+      results.multiHandLandmarks.forEach((rawLm) => {
+        // Mirror X so it matches natural mirror view
+        const lm = rawLm.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z }));
+        const wrist = lm[0];
+        const mcp9 = lm[9];
+        const centerX = ((wrist.x + mcp9.x) / 2) * W;
+        const centerY = ((wrist.y + mcp9.y) / 2) * H;
+
+        // Assign left side of screen -> Left Hand Fighter, right side -> Right Hand Fighter
+        const fighter = centerX < W * 0.5 ? leftHand : rightHand;
+        if (fighter.side === 'right' && GameState.aiEnabled) return;
+
+        fighter.hasLiveTracking = true;
+        fighter.landmarks = lm;
+        fighter.targetX = centerX;
+        fighter.targetY = centerY;
+
+        const prevGesture = fighter.gesture;
+        const newGesture = classifyGesture(lm);
+        fighter.gesture = newGesture;
+
+        // If pinch was released after charging, launch ultimate!
+        if (prevGesture === 'ultimate' && newGesture !== 'ultimate' && fighter.ultimateCharge > 0.25) {
+          launchUltimate(fighter);
+        }
+      });
+    }
+
+    /*************************************************************************
+     * DEMO / KEYBOARD / AI INPUT CONTROLLER
+     *************************************************************************/
+    function updateInputs(dt) {
+      // --- LEFT HAND (Keyboard WASD + 1-5 or Mouse Drag) ---
+      if (!leftHand.hasLiveTracking) {
+        const moveSpd = 560 * dt;
+        if (keys['KeyA']) leftHand.targetX -= moveSpd;
+        if (keys['KeyD']) leftHand.targetX += moveSpd;
+        if (keys['KeyW']) leftHand.targetY -= moveSpd;
+        if (keys['KeyS']) leftHand.targetY += moveSpd;
+
+        if (pointerActive && pointerX < W * 0.65) {
+          leftHand.targetX = pointerX;
+          leftHand.targetY = pointerY;
+        }
+
+        // Clamp Left Hand to left arena side
+        leftHand.targetX = Math.max(70, Math.min(W * 0.45, leftHand.targetX));
+        leftHand.targetY = Math.max(120, Math.min(H - 110, leftHand.targetY));
+
+        const prevG = leftHand.gesture;
+        if (keys['Digit1']) leftHand.gesture = 'shield';
+        else if (keys['Digit2']) leftHand.gesture = 'bolt';
+        else if (keys['Digit3']) leftHand.gesture = 'beam';
+        else if (keys['Digit4']) leftHand.gesture = 'pulse';
+        else if (keys['Digit5']) leftHand.gesture = 'ultimate';
+        else if (prevG === 'ultimate' && leftHand.ultimateCharge > 0.2) {
+          launchUltimate(leftHand);
+          leftHand.gesture = 'idle';
+        } else {
+          leftHand.gesture = 'idle';
+        }
+      }
+
+      // --- RIGHT HAND (AI OR Keyboard Arrow Keys + J/K/L/U/I) ---
+      if (GameState.aiEnabled) {
+        updateAI(rightHand, leftHand, dt);
+      } else if (!rightHand.hasLiveTracking) {
+        const moveSpd = 560 * dt;
+        if (keys['ArrowLeft']) rightHand.targetX -= moveSpd;
+        if (keys['ArrowRight']) rightHand.targetX += moveSpd;
+        if (keys['ArrowUp']) rightHand.targetY -= moveSpd;
+        if (keys['ArrowDown']) rightHand.targetY += moveSpd;
+
+        rightHand.targetX = Math.max(W * 0.55, Math.min(W - 70, rightHand.targetX));
+        rightHand.targetY = Math.max(120, Math.min(H - 110, rightHand.targetY));
+
+        const prevG = rightHand.gesture;
+        if (keys['KeyJ']) rightHand.gesture = 'shield';
+        else if (keys['KeyK']) rightHand.gesture = 'bolt';
+        else if (keys['KeyL']) rightHand.gesture = 'beam';
+        else if (keys['KeyU']) rightHand.gesture = 'pulse';
+        else if (keys['KeyI']) rightHand.gesture = 'ultimate';
+        else if (prevG === 'ultimate' && rightHand.ultimateCharge > 0.2) {
+          launchUltimate(rightHand);
+          rightHand.gesture = 'idle';
+        } else {
+          rightHand.gesture = 'idle';
+        }
+      }
+    }
+
+    function updateAI(ai, foe, dt) {
+      if (GameState.roundOver || GameState.matchOver) {
+        ai.gesture = 'idle';
+        return;
+      }
+
+      ai.aiStateTimer -= dt;
+      if (ai.aiStateTimer <= 0) {
+        ai.aiStateTimer = 0.55 + Math.random() * 0.85;
+        // Pick a smart move based on energy & threats
+        const incomingUlt = projectiles.some(p => p.side === 'left' && p.type === 'ultimate');
+        if (incomingUlt && ai.energy > 12) {
+          ai.aiDecision = 'shield';
+        } else if (ai.energy >= 58 && Math.random() < 0.42) {
+          ai.aiDecision = 'ultimate';
+          ai.aiStateTimer = 1.05;
+        } else if (ai.energy >= 28 && Math.random() < 0.35) {
+          ai.aiDecision = 'beam';
+        } else if (Math.hypot(ai.x - foe.x, ai.y - foe.y) < 260 && ai.energy >= 20) {
+          ai.aiDecision = 'pulse';
+        } else if (Math.random() < 0.2) {
+          ai.aiDecision = 'shield';
+        } else {
+          ai.aiDecision = 'bolt';
+        }
+        ai.aiMoveY = Math.max(150, Math.min(H - 140, foe.y + (Math.random() - 0.5) * 190));
+      }
+
+      // Release ultimate when charged
+      if (ai.gesture === 'ultimate' && ai.ultimateCharge >= 0.85) {
+        launchUltimate(ai);
+        ai.gesture = 'idle';
+        ai.aiDecision = 'bolt';
+      } else {
+        ai.gesture = ai.aiDecision;
+      }
+
+      ai.targetX = W * 0.78 + Math.sin(GameState.time * 1.4) * (W * 0.08);
+      ai.targetY += (ai.aiMoveY - ai.targetY) * dt * 2.8;
+      ai.targetY = Math.max(130, Math.min(H - 120, ai.targetY));
+    }
+
+    /*************************************************************************
+     * SIMULATION UPDATE LOOP
+     *************************************************************************/
+    function updateFighter(f, foe, dt) {
+      // Smooth follow
+      f.x += (f.targetX - f.x) * Math.min(1, dt * 14);
+      f.y += (f.targetY - f.y) * Math.min(1, dt * 14);
+
+      // Trailing ghost HP bar
+      if (f.displayHp > f.hp) {
+        f.displayHp = Math.max(f.hp, f.displayHp - dt * 320);
+      }
+
+      // Timers & regen
+      f.boltCooldown = Math.max(0, f.boltCooldown - dt);
+      f.pulseCooldown = Math.max(0, f.pulseCooldown - dt);
+      f.stunTimer = Math.max(0, f.stunTimer - dt);
+
+      if (f.comboTimer > 0) {
+        f.comboTimer -= dt;
+        if (f.comboTimer <= 0) f.combo = 0;
+      }
+
+      // Burn DoT from Magma Aegis / Fireballs
+      if (f.burnTimer > 0) {
+        f.burnTimer -= dt;
+        f.hp = Math.max(1, f.hp - 12 * dt);
+        if (Math.random() < 0.25) {
+          spawnParticles(f.x, f.y, '#ff7b00', 1, 90, 3, 0.25);
+        }
+      }
+
+      // Energy regeneration
+      f.energy = Math.min(f.maxEnergy, f.energy + dt * (f.gesture === 'idle' ? 14 : 7));
+
+      // Reset active states
+      f.shieldActive = false;
+      f.beamActive = false;
+
+      if (f.stunTimer > 0 || GameState.roundOver || GameState.matchOver) {
+        f.ultimateCharge = 0;
+        return;
+      }
+
+      switch (f.gesture) {
+        case 'shield':
+          if (f.energy > 1) {
+            f.shieldActive = true;
+            f.energy = Math.max(0, f.energy - dt * 10);
+          }
+          break;
+        case 'bolt':
+          fireBolt(f);
+          break;
+        case 'beam':
+          if (f.energy > 2) {
+            f.beamActive = true;
+            f.energy = Math.max(0, f.energy - dt * 22);
+            sfx.beamTick(f.side);
+          }
+          break;
+        case 'pulse':
+          triggerPulse(f);
+          break;
+        case 'ultimate':
+          f.ultimateCharge = Math.min(1.0, f.ultimateCharge + dt * 0.78);
+          if (Math.random() < 0.35) {
+            sfx.chargeTick(f.ultimateCharge);
+            const ang = Math.random() * Math.PI * 2;
+            const r = 75 + Math.random() * 45;
+            particles.push({
+              x: f.x + Math.cos(ang) * r,
+              y: f.y + Math.sin(ang) * r,
+              vx: -Math.cos(ang) * 260,
+              vy: -Math.sin(ang) * 260,
+              color: f.side === 'left' ? '#b84dff' : '#ffd700',
+              size: 3.5,
+              life: 0.28,
+              maxLife: 0.28
+            });
+          }
+          break;
+      }
+    }
+
+    function updateSimulation(rawDt) {
+      if (GameState.paused) return;
+
+      GameState.time += rawDt;
+
+      // Decay screen FX
+      GameState.shake = Math.max(0, GameState.shake - rawDt * 45);
+      GameState.aberration = Math.max(0, GameState.aberration - rawDt * 2.8);
+
+      // Hit-stop freeze frames
+      if (GameState.hitStop > 0) {
+        GameState.hitStop -= rawDt;
+        return;
+      }
+
+      const dt = rawDt * GameState.slowMo;
+
+      // Update ambient embers
+      embers.forEach((e) => {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.y < -10) {
+          e.y = H + 10;
+          e.x = Math.random() * W;
+        }
+        if (e.x < -10) e.x = W + 10;
+        if (e.x > W + 10) e.x = -10;
+      });
+
+      if (!GameState.running) return;
+
+      // Round Timer
+      if (!GameState.roundOver && !GameState.matchOver) {
+        GameState.timer = Math.max(0, GameState.timer - dt);
+        if (GameState.timer <= 0) {
+          const winner = leftHand.hp >= rightHand.hp ? leftHand : rightHand;
+          const loser = winner === leftHand ? rightHand : leftHand;
+          handleKO(winner, loser);
+        }
+      } else if (GameState.roundOver) {
+        GameState.roundOverTimer -= rawDt;
+        if (GameState.roundOverTimer <= 0) {
+          if (leftHand.wins >= GameState.maxWins || rightHand.wins >= GameState.maxWins) {
+            GameState.matchOver = true;
+            GameState.slowMo = 1.0;
+            const winF = leftHand.wins >= GameState.maxWins ? leftHand : rightHand;
+            el('winnerTitle').textContent = `${winF.name} WINS!`;
+            el('winnerTitle').className = `font-orbitron font-black text-3xl sm:text-4xl tracking-wider ${winF.side === 'left' ? 'text-cyan-300' : 'text-rose-400'}`;
+            el('winnerSubtitle').textContent = `Final Score: ${leftHand.wins} - ${rightHand.wins}`;
+            el('victoryOverlay').classList.remove('hidden');
+            el('victoryOverlay').classList.add('flex');
+          } else {
+            GameState.round += 1;
+            resetRound(false);
+          }
+        }
+      }
+
+      updateInputs(dt);
+      updateFighter(leftHand, rightHand, dt);
+      updateFighter(rightHand, leftHand, dt);
+
+      // --- BEAM vs BEAM CLASH ---
+      GameState.clashTimer = Math.max(0, GameState.clashTimer - rawDt);
+      if (leftHand.beamActive && rightHand.beamActive) {
+        const mx = (leftHand.x + rightHand.x) / 2;
+        const my = (leftHand.y + rightHand.y) / 2;
+        GameState.clashPoint = { x: mx, y: my };
+        GameState.clashTimer = 0.2;
+        GameState.shake = Math.max(GameState.shake, 7);
+        if (Math.random() < 0.65) {
+          spawnParticles(mx, my, Math.random() > 0.5 ? '#00f2ff' : '#ff7b00', 4, 340, 4, 0.28);
+        }
+        if (Math.random() < 0.08) sfx.clash();
+      } else {
+        // Single beam damage
+        if (leftHand.beamActive && Math.abs(leftHand.y - rightHand.y) < 95) {
+          applyDamage(leftHand, rightHand, 105 * dt, false);
+          spawnParticles(rightHand.x - 24, rightHand.y, '#00f2ff', 2, 220, 3, 0.22);
+        }
+        if (rightHand.beamActive && Math.abs(rightHand.y - leftHand.y) < 95) {
+          applyDamage(rightHand, leftHand, 110 * dt, false, true);
+          spawnParticles(leftHand.x + 24, leftHand.y, '#ff7b00', 2, 220, 3, 0.22);
+        }
+      }
+
+      // --- UPDATE PROJECTILES & CLASHES ---
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+
+        p.trail.push({ x: p.x, y: p.y });
+        if (p.trail.length > (p.type === 'ultimate' ? 16 : 9)) p.trail.shift();
+
+        if (p.life <= 0 || p.x < -120 || p.x > W + 120 || p.y < -120 || p.y > H + 120) {
+          projectiles.splice(i, 1);
+          continue;
+        }
+
+        // Check hit on opponent fighter
+        const foe = p.side === 'left' ? rightHand : leftHand;
+        const atk = p.side === 'left' ? leftHand : rightHand;
+        const dist = Math.hypot(p.x - foe.x, p.y - foe.y);
+        if (dist < p.radius + foe.radius + (foe.shieldActive ? 26 : 0)) {
+          // Left Hand Energy Shield reflects small fireballs!
+          if (foe.side === 'left' && foe.shieldActive && p.type === 'fireball') {
+            p.side = 'left';
+            p.vx = Math.abs(p.vx) * 1.15;
+            p.color = '#00f2ff';
+            p.secondary = '#0077ff';
+            sfx.shieldClang();
+            spawnFloatText(foe.x, foe.y - 36, 'REFLECT!', '#00f2ff', 15);
+            continue;
+          }
+
+          const isUlt = p.type === 'ultimate';
+          applyDamage(atk, foe, p.damage, isUlt, p.type === 'fireball' || (isUlt && p.side === 'right'));
+          spawnShockwave(p.x, p.y, p.color, isUlt ? 240 : 65, isUlt ? 10 : 4, isUlt ? 0.5 : 0.25);
+          spawnParticles(p.x, p.y, p.color, isUlt ? 42 : 12, isUlt ? 440 : 210, isUlt ? 5 : 3, isUlt ? 0.65 : 0.3);
+          projectiles.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Projectile vs Projectile Clash Detection
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        for (let j = i - 1; j >= 0; j--) {
+          const a = projectiles[i];
+          const b = projectiles[j];
+          if (!a || !b || a.side === b.side) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < a.radius + b.radius + 8) {
+            const mx = (a.x + b.x) / 2;
+            const my = (a.y + b.y) / 2;
+            const isBig = a.type === 'ultimate' || b.type === 'ultimate';
+            sfx.clash();
+            GameState.shake = Math.max(GameState.shake, isBig ? 20 : 8);
+            if (isBig) GameState.hitStop = 0.055;
+            spawnShockwave(mx, my, '#ffffff', isBig ? 220 : 75, isBig ? 8 : 4, 0.35);
+            spawnParticles(mx, my, a.color, isBig ? 25 : 8, 340, 4, 0.4);
+            spawnParticles(mx, my, b.color, isBig ? 25 : 8, 340, 4, 0.4);
+            if (isBig) spawnFloatText(mx, my - 30, 'CLASH!!', '#ffd700', 30);
+
+            if (a.type === 'ultimate' && b.type !== 'ultimate') {
+              projectiles.splice(j, 1);
+              i--;
+            } else if (b.type === 'ultimate' && a.type !== 'ultimate') {
+              projectiles.splice(i, 1);
+              break;
+            } else {
+              projectiles.splice(i, 1);
+              projectiles.splice(j, 1);
+              i--;
+              break;
+            }
+          }
+        }
+      }
+
+      // Update Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // Update Shockwaves
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        const p = 1 - Math.max(0, sw.life / sw.maxLife);
+        sw.radius = 14 + (sw.maxRadius - 14) * (1 - Math.pow(1 - p, 3));
+        if (sw.life <= 0) shockwaves.splice(i, 1);
+      }
+
+      // Update Floating Texts
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.y += ft.vy * dt;
+        ft.vy *= 0.92;
+        ft.life -= dt;
+        if (ft.life <= 0) floatTexts.splice(i, 1);
+      }
+
+      updateHUD();
+    }
+
+    /*************************************************************************
+     * HIGH-GRAPHICS RENDERING ENGINE (60 FPS Additive Glow)
+     *************************************************************************/
+    function drawArenaBackground() {
+      // Base dark cyberpunk gradient
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#040a18');
+      bg.addColorStop(0.5, '#070914');
+      bg.addColorStop(1, '#1a060e');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Optional Mirrored Webcam Feed Overlay with Cyberpunk Tint
+      if (GameState.showCamFeed && GameState.mode === 'webcam' && videoEl.readyState >= 2) {
+        ctx.save();
+        ctx.globalAlpha = 0.28;
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(videoEl, 0, 0, W, H);
+        ctx.restore();
+      }
+
+      // Dual atmospheric radial glows
+      const gLeft = ctx.createRadialGradient(W * 0.16, H * 0.5, 20, W * 0.16, H * 0.5, W * 0.48);
+      gLeft.addColorStop(0, 'rgba(0, 242, 255, 0.14)');
+      gLeft.addColorStop(1, 'transparent');
+      ctx.fillStyle = gLeft;
+      ctx.fillRect(0, 0, W, H);
+
+      const gRight = ctx.createRadialGradient(W * 0.84, H * 0.5, 20, W * 0.84, H * 0.5, W * 0.48);
+      gRight.addColorStop(0, 'rgba(255, 42, 95, 0.16)');
+      gRight.addColorStop(1, 'transparent');
+      ctx.fillStyle = gRight;
+      ctx.fillRect(0, 0, W, H);
+
+      // Perspective Cyberpunk Floor Grid
+      const horizonY = H * 0.62;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 242, 255, 0.11)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 12; i++) {
+        const y = horizonY + Math.pow(i / 11, 2.2) * (H - horizonY);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+      const cols = 16;
+      for (let i = -cols; i <= cols; i++) {
+        ctx.beginPath();
+        const topX = W / 2 + i * 48;
+        const botX = W / 2 + i * 190;
+        ctx.strokeStyle = i < 0 ? 'rgba(0, 242, 255, 0.11)' : 'rgba(255, 42, 95, 0.11)';
+        ctx.moveTo(topX, horizonY);
+        ctx.lineTo(botX, H);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Subtle Center Clash Divider Line
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.setLineDash([8, 12]);
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.restore();
+
+      // Ambient Embers
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      embers.forEach((e) => {
+        ctx.globalAlpha = e.alpha;
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    function drawHexShield(x, y, radius, color, side) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(x + (side === 'left' ? 38 : -38), y);
+
+      const grad = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
+      grad.addColorStop(0, 'transparent');
+      grad.addColorStop(0.75, color + '44');
+      grad.addColorStop(1, color);
+      ctx.fillStyle = grad;
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI / 3) * i + GameState.time * 0.8;
+        const hx = Math.cos(ang) * radius * 0.82;
+        const hy = Math.sin(ang) * radius;
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner pulsing ring
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * (0.52 + Math.sin(GameState.time * 9) * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawJaggedLine(x1, y1, x2, y2, color, width = 4, jitter = 18) {
+      const steps = 10;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const lx = x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter;
+        const ly = y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter;
+        ctx.lineTo(lx, ly);
+      }
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawBeam(f, targetX, targetY) {
+      const isLeft = f.side === 'left';
+      const x1 = f.x + (isLeft ? 40 : -40);
+      const y1 = f.y;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (isLeft) {
+        // High-voltage Lightning Chain
+        drawJaggedLine(x1, y1, targetX, targetY, '#0077ff', 18, 22);
+        drawJaggedLine(x1, y1, targetX, targetY, '#00f2ff', 8, 16);
+        drawJaggedLine(x1, y1, targetX, targetY, '#ffffff', 3, 12);
+      } else {
+        // Superheated Inferno Laser Beam
+        const grad = ctx.createLinearGradient(x1, y1, targetX, targetY);
+        grad.addColorStop(0, '#ffd700');
+        grad.addColorStop(0.5, '#ff7b00');
+        grad.addColorStop(1, '#ff2a5f');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 28 + Math.sin(GameState.time * 40) * 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(targetX, targetY);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(targetX, targetY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawHandAura(f) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Draw live MediaPipe skeleton overlay if available
+      if (f.landmarks) {
+        ctx.strokeStyle = f.colors.primary;
+        ctx.lineWidth = 3;
+        HAND_CONNECTIONS.forEach(([a, b]) => {
+          const p1 = f.landmarks[a];
+          const p2 = f.landmarks[b];
+          ctx.beginPath();
+          ctx.moveTo(p1.x * W, p1.y * H);
+          ctx.lineTo(p2.x * W, p2.y * H);
+          ctx.stroke();
+        });
+        f.landmarks.forEach((p, idx) => {
+          ctx.fillStyle = [4, 8, 12, 16, 20].includes(idx) ? '#ffffff' : f.colors.primary;
+          ctx.beginPath();
+          ctx.arc(p.x * W, p.y * H, [4, 8, 12, 16, 20].includes(idx) ? 6 : 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      // Glowing Energy Core / Cyber Palm Aura
+      const pulse = 1 + Math.sin(GameState.time * 7 + (f.side === 'left' ? 0 : 2)) * 0.12;
+      const coreGrad = ctx.createRadialGradient(f.x, f.y, 4, f.x, f.y, 58 * pulse);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.28, f.colors.primary);
+      coreGrad.addColorStop(0.65, f.colors.secondary + '44');
+      coreGrad.addColorStop(1, 'transparent');
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 58 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating runic ring
+      ctx.strokeStyle = f.colors.primary;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 38, GameState.time * 2.5, GameState.time * 2.5 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Ultimate charging sphere
+      if (f.gesture === 'ultimate' && f.ultimateCharge > 0) {
+        const cr = 18 + f.ultimateCharge * 48;
+        const ug = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, cr);
+        ug.addColorStop(0, '#ffffff');
+        ug.addColorStop(0.45, f.side === 'left' ? '#b84dff' : '#ffd700');
+        ug.addColorStop(1, f.side === 'left' ? 'rgba(0,242,255,0)' : 'rgba(255,42,95,0)');
+        ctx.fillStyle = ug;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, cr, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (Math.random() < 0.6) {
+          const ang = Math.random() * Math.PI * 2;
+          drawJaggedLine(
+            f.x, f.y,
+            f.x + Math.cos(ang) * cr * 1.4,
+            f.y + Math.sin(ang) * cr * 1.4,
+            f.side === 'left' ? '#00f2ff' : '#ff7b00',
+            2.5, 10
+          );
+        }
+      }
+
+      ctx.restore();
+
+      if (f.shieldActive) {
+        drawHexShield(f.x, f.y, 76, f.colors.primary, f.side);
+      }
+    }
+
+    function drawProjectiles() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      projectiles.forEach((p) => {
+        // Trail
+        if (p.trail.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(p.trail[0].x, p.trail[0].y);
+          for (let i = 1; i < p.trail.length; i++) {
+            ctx.lineTo(p.trail[i].x, p.trail[i].y);
+          }
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.radius * 0.9;
+          ctx.globalAlpha = 0.38;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        // Glow Orb
+        const grad = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, p.radius * 1.8);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.35, p.color);
+        grad.addColorStop(0.75, p.secondary + '66');
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (p.type === 'ultimate') {
+          const ang = Math.random() * Math.PI * 2;
+          drawJaggedLine(
+            p.x, p.y,
+            p.x + Math.cos(ang) * p.radius * 1.7,
+            p.y + Math.sin(ang) * p.radius * 1.7,
+            p.secondary, 3, 14
+          );
+        }
+      });
+      ctx.restore();
+    }
+
+    function drawEffects() {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Shockwaves
+      shockwaves.forEach((sw) => {
+        const a = Math.max(0, sw.life / sw.maxLife);
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = a;
+        ctx.lineWidth = sw.lineWidth * a;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      // Particles
+      particles.forEach((pt) => {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Clash Explosion Zone
+      if (GameState.clashTimer > 0 && GameState.clashPoint) {
+        const { x, y } = GameState.clashPoint;
+        const r = 52 + Math.sin(GameState.time * 45) * 14;
+        const cg = ctx.createRadialGradient(x, y, 4, x, y, r * 1.6);
+        cg.addColorStop(0, '#ffffff');
+        cg.addColorStop(0.4, '#ffd700');
+        cg.addColorStop(1, 'transparent');
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Floating Damage / Status Numbers
+      ctx.save();
+      floatTexts.forEach((ft) => {
+        ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+        ctx.font = `900 ${ft.size}px Orbitron, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ft.color;
+        ctx.shadowColor = ft.color;
+        ctx.shadowBlur = 12;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      });
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.save();
+      if (GameState.shake > 0.2) {
+        const sx = (Math.random() - 0.5) * GameState.shake * 2;
+        const sy = (Math.random() - 0.5) * GameState.shake * 2;
+        ctx.translate(sx, sy);
+      }
+
+      drawArenaBackground();
+
+      // Beams
+      if (leftHand.beamActive && rightHand.beamActive && GameState.clashPoint) {
+        drawBeam(leftHand, GameState.clashPoint.x, GameState.clashPoint.y);
+        drawBeam(rightHand, GameState.clashPoint.x, GameState.clashPoint.y);
+      } else {
+        if (leftHand.beamActive) drawBeam(leftHand, W, leftHand.y);
+        if (rightHand.beamActive) drawBeam(rightHand, 0, rightHand.y);
+      }
+
+      drawProjectiles();
+      drawHandAura(leftHand);
+      drawHandAura(rightHand);
+      drawEffects();
+
+      ctx.restore();
+    }
+
+    /*************************************************************************
+     * MAIN 60 FPS GAME LOOP
+     *************************************************************************/
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateSimulation(rawDt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    /*************************************************************************
+     * BUTTON EVENT HANDLERS
+     *************************************************************************/
+    el('btnStartDemo').addEventListener('click', () => {
+      sfx.init();
+      el('startOverlay').classList.add('hidden');
+      GameState.mode = 'demo';
+      GameState.running = true;
+      el('modeBadge').textContent = 'DEMO MODE';
+      resetRound(true);
+    });
+
+    el('btnStartWebcam').addEventListener('click', async () => {
+      sfx.init();
+      el('startOverlay').classList.add('hidden');
+      GameState.running = true;
+      resetRound(true);
+      await initWebcamTracking();
+    });
+
+    el('btnToggleAI').addEventListener('click', () => {
+      GameState.aiEnabled = !GameState.aiEnabled;
+      const btn = el('btnToggleAI');
+      btn.textContent = GameState.aiEnabled ? '🤖 AI: ON' : '🎮 AI: OFF';
+      btn.classList.toggle('active-red', GameState.aiEnabled);
+    });
+
+    el('btnToggleCamFeed').addEventListener('click', () => {
+      GameState.showCamFeed = !GameState.showCamFeed;
+      el('btnToggleCamFeed').classList.toggle('active', GameState.showCamFeed);
+    });
+
+    el('btnSwitchMode').addEventListener('click', async () => {
+      sfx.init();
+      if (GameState.mode === 'webcam') {
+        GameState.mode = 'demo';
+        GameState.showCamFeed = false;
+        el('modeBadge').textContent = 'DEMO MODE';
+        el('btnToggleCamFeed').classList.remove('active');
+      } else {
+        await initWebcamTracking();
+      }
+    });
+
+    el('btnMute').addEventListener('click', () => {
+      sfx.init();
+      const muted = sfx.toggleMute();
+      el('btnMute').textContent = muted ? '🔇 Muted' : '🔊 Audio';
+    });
+
+    el('btnPause').addEventListener('click', () => {
+      GameState.paused = !GameState.paused;
+      el('btnPause').textContent = GameState.paused ? '▶ Resume' : '⏸ Pause';
+      el('btnPause').classList.toggle('active', GameState.paused);
+    });
+
+    el('btnRestart').addEventListener('click', () => {
+      sfx.init();
+      GameState.paused = false;
+      el('btnPause').textContent = '⏸ Pause';
+      resetRound(true);
+    });
+
+    el('btnRematch').addEventListener('click', () => {
+      sfx.init();
+      resetRound(true);
+    });
+
+    // Boot loop on window load
+    window.onload = function () {
+      lastTime = performance.now();
+      requestAnimationFrame(gameLoop);
+    };
+
+  // Make the game installable from Android Chrome when served over HTTPS.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./service-worker.js').catch((error) => {
+        console.warn('App install support could not start:', error);
+      });
+    });
+  }
+  </script>
+</body>
+</html>
